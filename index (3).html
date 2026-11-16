@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tesla Vision v2.0 - FSD Perception & Control Lab</title>
+<style>
+  :root {
+    --bg: #080b10;
+    --panel: #11161f;
+    --border: #232d3d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --cyan: #38bdf8;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 14px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    max-width: 1320px;
+    margin: 0 auto 12px auto;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  h1 { margin: 0; font-size: 1.25rem; letter-spacing: 0.4px; }
+  .pill {
+    background: rgba(56, 189, 248, 0.15);
+    color: var(--cyan);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 1.55fr 0.9fr 300px;
+    gap: 12px;
+    max-width: 1320px;
+    margin: 0 auto;
+  }
+  @media (max-width: 1080px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+  }
+  .card-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  canvas {
+    width: 100%;
+    border-radius: 8px;
+    background: #05070a;
+    border: 1px solid var(--border);
+    display: block;
+  }
+  .dual-cv {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .controls-bar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+  button, select {
+    background: #19212c;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 7px 11px;
+    border-radius: 7px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  button:hover, select:hover { border-color: var(--cyan); }
+  button.active {
+    background: var(--cyan);
+    color: #05080c;
+    border-color: var(--cyan);
+  }
+  button.hazard {
+    background: rgba(239, 68, 68, 0.16);
+    color: var(--red);
+    border-color: rgba(239, 68, 68, 0.5);
+  }
+  button.hazard:hover { background: rgba(239, 68, 68, 0.28); }
+  .wheel-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #0a0e14;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 12px;
+    margin-bottom: 8px;
+  }
+  .metric {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    font-size: 0.83rem;
+  }
+  .metric span:last-child { font-family: monospace; font-weight: 700; color: var(--cyan); }
+  .slider-group { margin-top: 9px; }
+  .slider-group label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.76rem;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  input[type=range] { width: 100%; accent-color: var(--cyan); }
+  .state-banner {
+    margin-top: 10px;
+    padding: 8px;
+    border-radius: 8px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 0.82rem;
+    background: rgba(16, 185, 129, 0.15);
+    color: var(--green);
+    border: 1px solid rgba(16, 185, 129, 0.4);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Tesla Vision v2.0 — FSD Perception & Neural Control Lab</h1>
+  <span class="pill">RGB VISION + BINARY MASK + TSR + AEB</span>
+</header>
+
+<div class="layout">
+  <div class="card">
+    <div class="card-header">
+      <span>Front Windshield Camera (RGB + Object & Sign Bounding Boxes)</span>
+      <span id="weatherLabel" style="color:var(--cyan)">WEATHER: CLEAR</span>
+    </div>
+    <canvas id="camCanvas" width="580" height="390"></canvas>
+    <div class="controls-bar">
+      <button id="fsdBtn" class="active" onclick="toggleFSD()">Autopilot FSD: ON</button>
+      <button id="passBtn" class="active" onclick="toggleAutoPass()">Auto-Overtake: ON</button>
+      <button id="tsrBtn" class="active" onclick="toggleTSR()">Sign Reader: ON</button>
+      <select id="weatherSel" onchange="setWeather(this.value)">
+        <option value="clear">Weather: Clear Day</option>
+        <option value="night">Weather: Night Headlights</option>
+        <option value="rain">Weather: Heavy Rain</option>
+      </select>
+      <button onclick="spawnTraffic()">+ Traffic</button>
+      <button class="hazard" onclick="triggerCutIn()">Cut-In Hazard (AEB)</button>
+    </div>
+  </div>
+
+  <div class="dual-cv">
+    <div class="card">
+      <div class="card-header">
+        <span>1. Binary Threshold Mask</span>
+        <span style="color:var(--amber)">BRIGHTNESS FILTER</span>
+      </div>
+      <canvas id="maskCanvas" width="300" height="165"></canvas>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span>2. Bird's-Eye-View (BEV) Planner</span>
+        <span style="color:var(--green)">METRIC GRID</span>
+      </div>
+      <canvas id="bevCanvas" width="300" height="190"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><span>FSD Telemetry & Control Loop</span></div>
+
+    <div class="wheel-box">
+      <div>
+        <div style="font-size:0.72rem; color:var(--muted); font-weight:700;">FSD STEERING</div>
+        <div id="mSteer" style="font-family:monospace; font-size:1.1rem; font-weight:700; color:var(--cyan);">0.0 deg</div>
+      </div>
+      <svg id="steerWheel" width="46" height="46" viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="42" fill="none" stroke="#38bdf8" stroke-width="9"/>
+        <circle cx="50" cy="50" r="12" fill="#38bdf8"/>
+        <line x1="10" y1="50" x2="90" y2="50" stroke="#38bdf8" stroke-width="8"/>
+        <line x1="50" y1="50" x2="50" y2="90" stroke="#38bdf8" stroke-width="8"/>
+      </svg>
+    </div>
+
+    <div class="metric"><span>Vehicle Speed</span><span id="mSpeed">65 mph</span></div>
+    <div class="metric"><span>Detected Speed Limit</span><span id="mLimit">65 MPH</span></div>
+    <div class="metric"><span>Vision Confidence</span><span id="mConf">100%</span></div>
+    <div class="metric"><span>Lead Vehicle Gap</span><span id="mGap">CLEAR</span></div>
+    <div class="metric"><span>Active Lane</span><span id="mLane">RIGHT LANE</span></div>
+
+    <div class="state-banner" id="plannerState">FSD CRUISING — VISION LOCKED</div>
+
+    <div class="slider-group">
+      <label><span>Road Curvature</span><span id="vCurve">1.0x</span></label>
+      <input type="range" id="sCurve" min="0" max="2.4" step="0.1" value="1.0">
+    </div>
+    <div class="slider-group">
+      <label><span>PID Proportional (Kp)</span><span id="vKp">0.048</span></label>
+      <input type="range" id="sKp" min="0.01" max="0.12" step="0.004" value="0.048">
+    </div>
+    <div class="slider-group">
+      <label><span>PID Derivative (Kd)</span><span id="vKd">0.026</span></label>
+      <input type="range" id="sKd" min="0.00" max="0.08" step="0.004" value="0.026">
+    </div>
+    <div class="slider-group">
+      <label><span>Manual Cruise Override</span><span id="vSpeed">65 mph</span></label>
+      <input type="range" id="sSpeed" min="35" max="85" step="5" value="65" oninput="setManualSpeed(this.value)">
+    </div>
+  </div>
+</div>
+
+<script>
+const camCanvas = document.getElementById("camCanvas");
+const camCtx = camCanvas.getContext("2d", { willReadFrequently: true });
+const maskCanvas = document.getElementById("maskCanvas");
+const maskCtx = maskCanvas.getContext("2d");
+const bevCanvas = document.getElementById("bevCanvas");
+const bevCtx = bevCanvas.getContext("2d");
+
+let fsdEnabled = true;
+let autoPassEnabled = true;
+let tsrEnabled = true;
+let weather = "clear";
+
+let roadPhase = 0;
+let carOffset = 0.25;
+let targetLane = 0.25;
+let currentSpeed = 65;
+let targetCruiseSpeed = 65;
+let detectedLimit = 65;
+let prevError = 0;
+let aebActive = false;
+let lastBeepTime = 0;
+let keys = {};
+
+let traffic = [
+  { lane: 0.25, targetLane: 0.25, z: 0.52, speed: 46, color: "#3b82f6", hazard: false }
+];
+
+let roadSign = { z: 0.05, limit: 55, detected: false };
+
+window.addEventListener("keydown", e => keys[e.key.toLowerCase()] = true);
+window.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+function playWarningBeep(freq = 880) {
+  const now = performance.now();
+  if (now - lastBeepTime < 350) return;
+  lastBeepTime = now;
+  try {
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.18);
+  } catch (e) {}
+}
+
+function toggleFSD() {
+  fsdEnabled = !fsdEnabled;
+  const btn = document.getElementById("fsdBtn");
+  btn.textContent = fsdEnabled ? "Autopilot FSD: ON" : "Autopilot FSD: OFF (WASD)";
+  btn.classList.toggle("active", fsdEnabled);
+}
+
+function toggleAutoPass() {
+  autoPassEnabled = !autoPassEnabled;
+  const btn = document.getElementById("passBtn");
+  btn.textContent = autoPassEnabled ? "Auto-Overtake: ON" : "Auto-Overtake: OFF";
+  btn.classList.toggle("active", autoPassEnabled);
+}
+
+function toggleTSR() {
+  tsrEnabled = !tsrEnabled;
+  const btn = document.getElementById("tsrBtn");
+  btn.textContent = tsrEnabled ? "Sign Reader: ON" : "Sign Reader: OFF";
+  btn.classList.toggle("active", tsrEnabled);
+}
+
+function setWeather(w) {
+  weather = w;
+  document.getElementById("weatherLabel").textContent = "WEATHER: " + w.toUpperCase();
+}
+
+function setManualSpeed(val) {
+  targetCruiseSpeed = parseInt(val);
+  document.getElementById("vSpeed").textContent = val + " mph";
+}
+
+function spawnTraffic() {
+  const lane = Math.random() > 0.5 ? 0.25 : -0.25;
+  const colors = ["#3b82f6", "#f59e0b", "#a855f7", "#14b8a6"];
+  traffic.push({
+    lane,
+    targetLane: lane,
+    z: 0.08,
+    speed: 44 + Math.floor(Math.random() * 12),
+    color: colors[Math.floor(Math.random() * colors.length)],
+    hazard: false
+  });
+}
+
+function triggerCutIn() {
+  const otherLane = targetLane > 0 ? -0.25 : 0.25;
+  traffic.push({
+    lane: otherLane,
+    targetLane: targetLane,
+    z: 0.62,
+    speed: 24,
+    color: "#ef4444",
+    hazard: true
+  });
+  playWarningBeep(980);
+}
+
+function getRoadCenter(yNorm, curveMult) {
+  const bend = Math.sin(roadPhase + (1 - yNorm) * 2.4) * 120 * curveMult * Math.pow(1 - yNorm, 1.35);
+  return camCanvas.width / 2 + bend - carOffset * 270 * yNorm;
+}
+
+function renderWorld() {
+  const W = camCanvas.width, H = camCanvas.height;
+  const horizon = 140;
+  const curveMult = parseFloat(document.getElementById("sCurve").value);
+  document.getElementById("vCurve").textContent = curveMult.toFixed(1) + "x";
+
+  camCtx.fillStyle = weather === "night" ? "#03060b" : (weather === "rain" ? "#1e293b" : "#0f172a");
+  camCtx.fillRect(0, 0, W, horizon);
+  camCtx.fillStyle = weather === "night" ? "#050907" : "#10171b";
+  camCtx.fillRect(0, horizon, W, H - horizon);
+
+  for (let y = horizon; y < H; y += 2) {
+    const t = (y - horizon) / (H - horizon);
+    const roadW = 50 + t * 410;
+    const cx = getRoadCenter(t, curveMult);
+
+    camCtx.fillStyle = weather === "night" ? "#141820" : "#222730";
+    camCtx.fillRect(cx - roadW / 2, y, roadW, 2);
+
+    const lineW = Math.max(2, t * 7);
+    camCtx.fillStyle = "#ffffff";
+    camCtx.fillRect(cx - roadW / 2 + lineW, y, lineW, 2);
+    camCtx.fillRect(cx + roadW / 2 - lineW * 2, y, lineW, 2);
+
+    const dashCycle = ((t * 14 - roadPhase * 3.2) % 2 + 2) % 2;
+    if (dashCycle < 1.05) {
+      camCtx.fillStyle = "#facc15";
+      camCtx.fillRect(cx - lineW / 2, y, lineW, 2);
+    }
+  }
+
+  if (roadSign.z > 0.04 && roadSign.z < 1.05) {
+    const t = roadSign.z;
+    const y = horizon + t * (H - horizon);
+    const roadW = 50 + t * 410;
+    const sx = getRoadCenter(t, curveMult) + roadW / 2 + 16 + t * 28;
+    const sw = 16 + t * 34;
+    const sh = 20 + t * 42;
+
+    camCtx.fillStyle = "#94a3b8";
+    camCtx.fillRect(sx + sw / 2 - 2, y - sh, 4, sh + t * 22);
+
+    camCtx.fillStyle = "#f8fafc";
+    camCtx.fillRect(sx, y - sh, sw, sh);
+    camCtx.strokeStyle = "#0f172a";
+    camCtx.lineWidth = Math.max(1, t * 2.5);
+    camCtx.strokeRect(sx + 1, y - sh + 1, sw - 2, sh - 2);
+
+    if (t > 0.25) {
+      camCtx.fillStyle = "#0f172a";
+      camCtx.font = `bold ${Math.round(8 + t * 14)}px sans-serif`;
+      camCtx.textAlign = "center";
+      camCtx.fillText(roadSign.limit, sx + sw / 2, y - sh * 0.28);
+      camCtx.textAlign = "left";
+    }
+    roadSign.box = { x: sx, y: y - sh, w: sw, h: sh };
+  }
+
+  if (weather === "night") {
+    const grad = camCtx.createRadialGradient(W / 2, H, 20, W / 2, H - 60, 245);
+    grad.addColorStop(0, "rgba(255, 250, 220, 0.30)");
+    grad.addColorStop(1, "rgba(0, 0, 0, 0.80)");
+    camCtx.fillStyle = grad;
+    camCtx.fillRect(0, horizon, W, H - horizon);
+  }
+
+  traffic.forEach(car => {
+    const t = car.z;
+    if (t <= 0 || t > 1.05) return;
+    const y = horizon + t * (H - horizon);
+    const roadW = 50 + t * 410;
+    const cx = getRoadCenter(t, curveMult) + car.lane * roadW;
+    const cw = 20 + t * 98;
+    const ch = 13 + t * 60;
+
+    camCtx.fillStyle = car.color;
+    camCtx.fillRect(cx - cw / 2, y - ch, cw, ch);
+
+    camCtx.fillStyle = "#ff2a2a";
+    camCtx.fillRect(cx - cw / 2 + 3, y - ch * 0.45, cw * 0.22, ch * 0.18);
+    camCtx.fillRect(cx + cw / 2 - 3 - cw * 0.22, y - ch * 0.45, cw * 0.22, ch * 0.18);
+
+    car.screenBox = { x: cx - cw / 2, y: y - ch, w: cw, h: ch };
+  });
+
+  if (weather === "rain") {
+    camCtx.strokeStyle = "rgba(180, 210, 255, 0.36)";
+    camCtx.lineWidth = 1;
+    for (let i = 0; i < 75; i++) {
+      const rx = Math.random() * W;
+      const ry = Math.random() * H;
+      camCtx.beginPath();
+      camCtx.moveTo(rx, ry);
+      camCtx.lineTo(rx - 4, ry + 15);
+      camCtx.stroke();
+    }
+  }
+}
+
+function runComputerVision() {
+  const W = camCanvas.width, H = camCanvas.height;
+  const imgData = camCtx.getImageData(0, 0, W, H).data;
+  const scanRows = [175, 195, 215, 235, 255, 275, 295, 315, 335, 355];
+  let detections = [];
+
+  const MW = maskCanvas.width, MH = maskCanvas.height;
+  maskCtx.fillStyle = "#000000";
+  maskCtx.fillRect(0, 0, MW, MH);
+
+  for (let y = 140; y < H; y += 4) {
+    const my = ((y - 140) / (H - 140)) * MH;
+    for (let x = 0; x < W; x += 4) {
+      const idx = (y * W + x) * 4;
+      const lum = (imgData[idx] + imgData[idx + 1] + imgData[idx + 2]) / 3;
+      if (lum > 195) {
+        const mx = (x / W) * MW;
+        maskCtx.fillStyle = "#38bdf8";
+        maskCtx.fillRect(mx, my, 3, 3);
+      }
+    }
+  }
+
+  scanRows.forEach(y => {
+    let leftEdge = null, rightEdge = null;
+    const mid = Math.floor(W / 2);
+
+    for (let x = mid; x > 18; x -= 2) {
+      const idx = (y * W + x) * 4;
+      const lum = (imgData[idx] + imgData[idx + 1] + imgData[idx + 2]) / 3;
+      if (lum > 195) { leftEdge = x; break; }
+    }
+    for (let x = mid; x < W - 18; x += 2) {
+      const idx = (y * W + x) * 4;
+      const lum = (imgData[idx] + imgData[idx + 1] + imgData[idx + 2]) / 3;
+      if (lum > 195) { rightEdge = x; break; }
+    }
+    detections.push({ y, leftEdge, rightEdge });
+  });
+
+  return detections;
+}
+
+function drawOverlaysAndBEV(detections) {
+  const W = camCanvas.width;
+  const valid = detections.filter(d => d.leftEdge !== null && d.rightEdge !== null);
+  const confidence = Math.round((valid.length / detections.length) * 100);
+  document.getElementById("mConf").textContent = confidence + "%";
+
+  if (valid.length >= 2) {
+    camCtx.fillStyle = aebActive ? "rgba(239, 68, 68, 0.26)" : "rgba(56, 189, 248, 0.22)";
+    camCtx.beginPath();
+    camCtx.moveTo(valid[0].leftEdge, valid[0].y);
+    valid.forEach(d => camCtx.lineTo(d.leftEdge, d.y));
+    for (let i = valid.length - 1; i >= 0; i--) camCtx.lineTo(valid[i].rightEdge, valid[i].y);
+    camCtx.closePath();
+    camCtx.fill();
+
+    valid.forEach(d => {
+      camCtx.fillStyle = "#10b981";
+      camCtx.fillRect(d.leftEdge - 3, d.y - 2, 6, 4);
+      camCtx.fillRect(d.rightEdge - 3, d.y - 2, 6, 4);
+    });
+  }
+
+  if (tsrEnabled && roadSign.box && roadSign.z > 0.35 && roadSign.z < 0.95) {
+    const b = roadSign.box;
+    camCtx.strokeStyle = "#facc15";
+    camCtx.lineWidth = 2;
+    camCtx.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+    camCtx.fillStyle = "#facc15";
+    camCtx.font = "bold 11px monospace";
+    camCtx.fillText(`SIGN: ${roadSign.limit} MPH`, b.x - 10, b.y - 8);
+  }
+
+  traffic.forEach(car => {
+    if (!car.screenBox || car.z < 0.12 || car.z > 0.98) return;
+    const b = car.screenBox;
+    const inPath = Math.abs(car.lane - carOffset) < 0.24;
+    camCtx.strokeStyle = inPath ? "#ef4444" : "#38bdf8";
+    camCtx.lineWidth = 2;
+    camCtx.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+    camCtx.fillStyle = inPath ? "#ef4444" : "#38bdf8";
+    camCtx.font = "bold 11px monospace";
+    const dist = Math.max(3, Math.round((1 - car.z) * 95));
+    camCtx.fillText(`${car.hazard ? "HAZARD" : "CAR"} ${dist}m`, b.x - 4, b.y - 8);
+  });
+
+  if (aebActive) {
+    camCtx.fillStyle = "rgba(239, 68, 68, 0.88)";
+    camCtx.fillRect(W / 2 - 155, 18, 310, 34);
+    camCtx.fillStyle = "#ffffff";
+    camCtx.font = "bold 14px sans-serif";
+    camCtx.textAlign = "center";
+    camCtx.fillText("FORWARD COLLISION — AEB BRAKING", W / 2, 40);
+    camCtx.textAlign = "left";
+  }
+
+  const BW = bevCanvas.width, BH = bevCanvas.height;
+  bevCtx.fillStyle = "#05080d";
+  bevCtx.fillRect(0, 0, BW, BH);
+
+  bevCtx.strokeStyle = "#141e2b";
+  bevCtx.lineWidth = 1;
+  for (let gx = 0; gx < BW; gx += 30) {
+    bevCtx.beginPath(); bevCtx.moveTo(gx, 0); bevCtx.lineTo(gx, BH); bevCtx.stroke();
+  }
+  for (let gy = 0; gy < BH; gy += 30) {
+    bevCtx.beginPath(); bevCtx.moveTo(0, gy); bevCtx.lineTo(BW, gy); bevCtx.stroke();
+  }
+
+  detections.forEach((d, idx) => {
+    const by = 18 + idx * 15;
+    const scale = 0.56 - idx * 0.02;
+    if (d.leftEdge !== null) {
+      const lx = BW / 2 + (d.leftEdge - W / 2) * scale;
+      bevCtx.fillStyle = "#38bdf8";
+      bevCtx.fillRect(lx - 3, by - 2, 6, 4);
+    }
+    if (d.rightEdge !== null) {
+      const rx = BW / 2 + (d.rightEdge - W / 2) * scale;
+      bevCtx.fillStyle = "#38bdf8";
+      bevCtx.fillRect(rx - 3, by - 2, 6, 4);
+    }
+    if (d.leftEdge !== null && d.rightEdge !== null) {
+      const cx = BW / 2 + (((d.leftEdge + d.rightEdge) / 2) - W / 2) * scale;
+      bevCtx.fillStyle = "#10b981";
+      bevCtx.beginPath();
+      bevCtx.arc(cx, by, 3, 0, Math.PI * 2);
+      bevCtx.fill();
+    }
+  });
+
+  bevCtx.fillStyle = "#e6edf3";
+  bevCtx.fillRect(BW / 2 - 11, BH - 36, 22, 30);
+  bevCtx.fillStyle = "#38bdf8";
+  bevCtx.fillRect(BW / 2 - 8, BH - 28, 16, 8);
+}
+
+function updatePhysicsAndControl(detections) {
+  const kp = parseFloat(document.getElementById("sKp").value);
+  const kd = parseFloat(document.getElementById("sKd").value);
+  document.getElementById("vKp").textContent = kp.toFixed(3);
+  document.getElementById("vKd").textContent = kd.toFixed(3);
+
+  roadSign.z += currentSpeed * 0.00024;
+  if (tsrEnabled && !roadSign.detected && roadSign.z > 0.58) {
+    roadSign.detected = true;
+    detectedLimit = roadSign.limit;
+    targetCruiseSpeed = detectedLimit;
+    document.getElementById("mLimit").textContent = detectedLimit + " MPH";
+    document.getElementById("sSpeed").value = detectedLimit;
+    document.getElementById("vSpeed").textContent = detectedLimit + " mph";
+  }
+  if (roadSign.z > 1.2) {
+    const limits = [45, 55, 65, 70];
+    roadSign = {
+      z: 0.04,
+      limit: limits[Math.floor(Math.random() * limits.length)],
+      detected: false
+    };
+  }
+
+  traffic.forEach(car => {
+    car.lane += (car.targetLane - car.lane) * 0.04;
+    const relSpeed = (currentSpeed - car.speed) * 0.00032;
+    car.z += relSpeed;
+    if (car.z > 1.25) {
+      car.z = 0.05;
+      car.hazard = false;
+      car.speed = 45 + Math.floor(Math.random() * 10);
+      car.lane = Math.random() > 0.5 ? 0.25 : -0.25;
+      car.targetLane = car.lane;
+    }
+    if (car.z < -0.1) car.z = 0.95;
+  });
+
+  let leadCar = null;
+  traffic.forEach(car => {
+    if (Math.abs(car.lane - carOffset) < 0.24 && car.z > 0.22 && car.z < 0.92) {
+      if (!leadCar || car.z > leadCar.z) leadCar = car;
+    }
+  });
+
+  const banner = document.getElementById("plannerState");
+  let desiredSpeed = targetCruiseSpeed;
+  aebActive = false;
+
+  if (leadCar && fsdEnabled) {
+    const dist = Math.max(3, Math.round((1 - leadCar.z) * 95));
+    document.getElementById("mGap").textContent = dist + "m";
+
+    const otherLane = targetLane > 0 ? -0.25 : 0.25;
+    const blocked = traffic.some(c => Math.abs(c.lane - otherLane) < 0.22 && c.z > 0.2 && c.z < 0.95);
+
+    if (dist < 22) {
+      aebActive = true;
+      desiredSpeed = Math.max(15, leadCar.speed - 12);
+      banner.textContent = "AEB EMERGENCY BRAKING";
+      banner.style.color = "#ef4444";
+      playWarningBeep(880);
+    } else if (autoPassEnabled && !blocked && leadCar.z > 0.44) {
+      targetLane = otherLane;
+      banner.textContent = "AUTO-OVERTAKE — PASSING VEHICLE";
+      banner.style.color = "#f59e0b";
+    } else {
+      desiredSpeed = Math.min(targetCruiseSpeed, leadCar.speed - 2);
+      banner.textContent = "ACC ACTIVE — MATCHING TRAFFIC";
+      banner.style.color = "#38bdf8";
+    }
+  } else {
+    document.getElementById("mGap").textContent = "CLEAR";
+    if (fsdEnabled) {
+      banner.textContent = "FSD CRUISING — VISION LOCKED";
+      banner.style.color = "#10b981";
+    } else {
+      banner.textContent = "MANUAL OVERRIDE (A / D KEYS)";
+      banner.style.color = "#ef4444";
+    }
+  }
+
+  const accelRate = aebActive ? 0.18 : 0.06;
+  currentSpeed += (desiredSpeed - currentSpeed) * accelRate;
+  document.getElementById("mSpeed").textContent = Math.round(currentSpeed) + " mph";
+  document.getElementById("mLane").textContent = carOffset < 0 ? "LEFT LANE" : "RIGHT LANE";
+
+  const midRow = detections[5];
+  let steerAngle = 0;
+
+  if (fsdEnabled && midRow && midRow.leftEdge !== null && midRow.rightEdge !== null) {
+    const roadSpan = midRow.rightEdge - midRow.leftEdge;
+    const desiredCenter = midRow.leftEdge + roadSpan * (0.5 + targetLane);
+    const error = desiredCenter - (camCanvas.width / 2);
+    const derivative = error - prevError;
+
+    steerAngle = error * kp + derivative * kd;
+    prevError = error;
+    carOffset += steerAngle * 0.0022;
+  } else if (!fsdEnabled) {
+    if (keys["a"] || keys["arrowleft"]) { carOffset -= 0.012; steerAngle = -15; }
+    if (keys["d"] || keys["arrowright"]) { carOffset += 0.012; steerAngle = 15; }
+  }
+
+  carOffset = Math.max(-0.44, Math.min(0.44, carOffset));
+  document.getElementById("mSteer").textContent = steerAngle.toFixed(1) + " deg";
+  document.getElementById("steerWheel").style.transform = `rotate(${steerAngle * 4.5}deg)`;
+
+  roadPhase += currentSpeed * 0.00055;
+}
+
+function loop() {
+  renderWorld();
+  const detections = runComputerVision();
+  drawOverlaysAndBEV(detections);
+  updatePhysicsAndControl(detections);
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
