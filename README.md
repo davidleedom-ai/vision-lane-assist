@@ -2,6 +2,8 @@
 
 An interactive computer-vision and autonomous driving simulator built with HTML5 Canvas, Web Audio API, and vanilla JavaScript. Unlike distance-based LIDAR simulations, this system reads raw RGB pixel data directly from the virtual front windshield camera to detect lane lines, read speed limit signs, track surrounding vehicles, and execute emergency braking or lane changes.
 
+**[▶ Live demo](https://davidleedom-ai.github.io/vision-lane-assist/)**
+
 ## Key Engineering Features
 
 * **3-Viewport Perception Pipeline:**
@@ -14,6 +16,10 @@ An interactive computer-vision and autonomous driving simulator built with HTML5
 * **Adverse Weather Stress Testing:** Toggle between **Clear Day**, **Night Headlights**, and **Heavy Rain** modes to test how contrast loss impacts computer vision confidence.
 
 ## How to Run
-1. Open the live GitHub Pages deployment or open `index.html` in any modern web browser.
+1. Open the [live demo](https://davidleedom-ai.github.io/vision-lane-assist/) or open `index.html` in any modern web browser.
 2. Click **Cut-In Hazard (AEB)** to test emergency braking or switch between **Weather** modes.
 3. Toggle **Autopilot FSD: ON** off at any time to drive manually using **`A` / `D`** or **Arrow Keys**.
+
+## License
+
+[MIT](LICENSE)
