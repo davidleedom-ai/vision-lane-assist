@@ -2,7 +2,7 @@
 
 An interactive computer-vision and autonomous driving simulator built with HTML5 Canvas, Web Audio API, and vanilla JavaScript. Unlike distance-based LIDAR simulations, this system reads raw RGB pixel data directly from the virtual front windshield camera to detect lane lines, read speed limit signs, track surrounding vehicles, and execute emergency braking or lane changes.
 
-**[▶ Live demo](https://davidleedom-ai.github.io/vision-lane-assist/)**
+Live demo: https://davidleedom-ai.github.io/vision-lane-assist/
 
 ## Key Engineering Features
 
